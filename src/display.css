@@ -1,0 +1,92 @@
+:root {
+  --display-viewport-width: 100vw;
+  --display-viewport-height: 100vh;
+  --display-page-width: var(--display-viewport-width);
+  --display-page-height: var(--display-viewport-height);
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --display-viewport-width: 100dvw;
+    --display-viewport-height: 100dvh;
+  }
+}
+
+.display-shell {
+  inline-size: 100%;
+  min-block-size: var(--display-page-height);
+}
+
+.display-scroll {
+  min-block-size: var(--display-page-height);
+  container: display-scroll / inline-size;
+}
+
+.display-page-fullscreen,
+.display-page-fullscreen body {
+  overflow: hidden;
+}
+
+.display-page-fullscreen .display-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--display-background, #f4f1e7);
+  overflow: hidden;
+}
+
+.display-page-fullscreen .display-scroll {
+  block-size: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (orientation: portrait) and (any-pointer: coarse) {
+  :root {
+    --display-page-width: var(--display-viewport-height);
+    --display-page-height: var(--display-viewport-width);
+  }
+
+  html, body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .display-shell,
+  .display-page-fullscreen .display-shell {
+    position: fixed;
+    inset: 0 auto auto var(--display-viewport-width);
+    inline-size: var(--display-page-width);
+    block-size: var(--display-page-height);
+    overflow: hidden;
+    transform: rotate(90deg);
+    transform-origin: top left;
+  }
+
+  .display-scroll,
+  .display-page-fullscreen .display-scroll {
+    --display-rotated: 1;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) env(safe-area-inset-top);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pinch-zoom;
+  }
+
+  .display-scroll dialog[open] {
+    position: fixed;
+    inset: 50% auto auto 50%;
+    box-sizing: border-box;
+    inline-size: min(var(--display-dialog-width, 570px), calc(var(--display-page-width) - 28px));
+    max-inline-size: none;
+    max-block-size: calc(var(--display-page-height) - 24px);
+    margin: 0;
+    overscroll-behavior: contain;
+    touch-action: pinch-zoom;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center;
+  }
+}
