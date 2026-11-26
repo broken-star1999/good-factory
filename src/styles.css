@@ -427,3 +427,71 @@ small { font-size: .8rem; }
 }
 .result-goal.is-met { background: #e5f1df; color: #1e5b44; }
 .result-goal.is-miss { background: #fbe4d3; color: #8b3f21; }
+
+.coach-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 7px 11px;
+  border: 1.5px solid #2b6f55;
+  border-radius: 8px;
+  background: #e7f4e4;
+  color: #19513c;
+  font-size: .82rem;
+  font-weight: 780;
+}
+.order-profit {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #e2efda;
+  color: #1d5d42;
+  font: 800 .73rem/1.3 var(--mono);
+  white-space: nowrap;
+}
+.quick-pick-button {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid #286a52;
+  border-radius: 5px;
+  background: #e3f1df;
+  color: #1b563f;
+  font-size: .74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.quick-pick-button:hover { background: #cde7c8; }
+.seed-preset {
+  margin-top: 6px;
+  padding: 4px 8px;
+  border: 1px solid #b8af98;
+  border-radius: 5px;
+  background: #f4ecda;
+  color: #463a2a;
+  font-size: .75rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.seed-preset:hover { background: #eadec3; }
+.stat strong { position: relative; display: inline-flex; align-items: baseline; gap: 4px; }
+.cash-delta {
+  font: 850 .82rem/1 var(--mono);
+  font-style: normal;
+  animation: delta-float .92s ease-out both;
+}
+.cash-delta.is-gain { color: #1f744f; }
+.cash-delta.is-spend { color: #a74627; }
+.queue-filled { animation: slot-pop 170ms ease-out; }
+@keyframes delta-float {
+  0% { opacity: 0; transform: translateY(4px) scale(.92); }
+  22% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-9px); }
+}
+@keyframes slot-pop {
+  from { transform: scale(.96); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cash-delta, .queue-filled { animation: none; }
+}

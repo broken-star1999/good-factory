@@ -77,6 +77,7 @@ function Cover({ run, best, start, resume, showRules, seed, setSeed }: {
         <details className="seed-control">
           <summary><ChevronDown size={14} /> 指定种子</summary>
           <label><span>种子</span><input value={seed} onChange={event => setSeed(event.target.value)} placeholder="留空随机生成" maxLength={32} /></label>
+          <button type="button" className="seed-preset" onClick={() => setSeed('GOOD99')}>填入演示局 GOOD99</button>
         </details>
       </div>
       <div className="hazard-strip" aria-hidden="true" />
@@ -104,15 +105,22 @@ function Contract({ order, active }: { order: Order | null; active: boolean }) {
 function OrderPicker({ run, select }: { run: RunState; select: (order: Order) => void }) {
   return <div className="side-content order-list">
     <p className="side-intro">选一份订单，签约时支付来料费。</p>
-    {run.orders.map(order => <article className="order-option" key={order.id}>
-      <div className="order-option-top"><span className="order-symbol"><Boxes size={19} /></span><h3>{order.title}</h3></div>
-      <p>{incomingRisk(order)}</p>
-      <OrderFacts order={order} />
-      {order.premium > 0 && <p className="option-audit">溢价复核 {order.auditChance}%</p>}
-      <button className="button full" disabled={run.cash < order.cost} onClick={() => select(order)}>
-        {run.cash < order.cost ? '来料费不足' : '接这份订单'}
-      </button>
-    </article>)}
+    {run.orders.map(order => {
+      const net = order.payout - order.cost
+      return <article className="order-option" key={order.id}>
+        <div className="order-option-top">
+          <span className="order-symbol"><Boxes size={19} /></span>
+          <h3>{order.title}</h3>
+          <span className="order-profit">净赚 +{net}{order.premium > 0 ? ` / 溢价再 +${order.premium}` : ''}</span>
+        </div>
+        <p>{incomingRisk(order)}</p>
+        <OrderFacts order={order} />
+        {order.premium > 0 && <p className="option-audit">溢价复核 {order.auditChance}%</p>}
+        <button className="button full" disabled={run.cash < order.cost} onClick={() => select(order)}>
+          {run.cash < order.cost ? '来料费不足' : '接这份订单'}
+        </button>
+      </article>
+    })}
   </div>
 }
 
@@ -152,6 +160,48 @@ function lineOrderIssue(line: CardId[]) {
 function sortLineByFlow(run: RunState): RunState {
   const sorted = [...run.line].sort((left, right) => cardFlowRank(left) - cardFlowRank(right))
   return { ...run, line: sorted }
+}
+
+function recommendLine(run: RunState): RunState {
+  if (run.phase !== 'plan') return run
+  const plan = getBatchPlan(run)
+  const targetQty = Math.max(0, (run.order?.quantity ?? 0) - (run.batches[0]?.shipped ?? 0))
+  const defect = plan?.defectCount ? plan.defect : null
+  const picks: CardId[] = []
+  if (defect === 'position' && run.hand.includes('calibration')) picks.push('calibration')
+  else if (defect === 'heat' && run.hand.includes('cooling')) picks.push('cooling')
+  else if ((defect === 'pressure' || defect === 'heat') && run.hand.includes('load-balance')) picks.push('load-balance')
+  else if (targetQty > 7 && run.hand.includes('buffer-feed')) picks.push('buffer-feed')
+  else if (targetQty > 7 && run.hand.includes('cascade-feed')) picks.push('cascade-feed')
+
+  const formingOrder: CardId[] = targetQty > 7
+    ? ['fast-press', 'adaptive-press', 'standard-press', 'slow-press']
+    : ['adaptive-press', 'standard-press', 'fast-press', 'slow-press']
+  const forming = formingOrder.find(id => run.hand.includes(id))
+  if (forming) picks.push(forming)
+
+  const inspectionOrder: CardId[] = ['closed-loop-inspection', 'full-inspection', 'inline-inspection']
+  const inspection = inspectionOrder.find(id => run.hand.includes(id))
+  if (inspection) picks.push(inspection)
+
+  if (picks.length < MAX_LINE && !picks.some(id => CARDS[id].category === 'support')) {
+    if (run.hand.includes('bench-repair') && (plan?.defectCount ?? 0) > 0) picks.push('bench-repair')
+    else if (run.hand.includes('buffer-feed')) picks.push('buffer-feed')
+  }
+  return { ...run, line: picks.slice(0, MAX_LINE).sort((left, right) => cardFlowRank(left) - cardFlowRank(right)) }
+}
+
+function Shift1Coach({ run, forecastReady, running }: { run: RunState; forecastReady: boolean; running: boolean }) {
+  if (run.shift !== 1 || running) return null
+  const messages: Record<Exclude<RunState['phase'], 'ended'>, string> = {
+    order: '新手引导 1/4：选一份订单签约，标题旁已标出净赚金币。',
+    plan: forecastReady
+      ? '产线就绪！点「开工生产」（或按 Enter）看流水线实时运转。'
+      : '新手引导 2/4：点下方手牌选 1 张加工 + 1 张检测，系统会自动帮你顺排。',
+    report: '新手引导 3/4：核对装箱与首检数，点「如实申报」收货款进入商店。',
+    shop: '新手引导 4/4：可以买 1 件设备并免费挑 1 张图纸强化后续手牌，随后进入第 2 班。',
+  }
+  return <div className="coach-banner" role="status"><ShieldCheck size={15} /><span>{messages[run.phase as Exclude<RunState['phase'], 'ended'>]}</span></div>
 }
 
 function lineProtectionAndSynergies(run: RunState, defect: Defect | null, defectCount: number) {
@@ -194,7 +244,9 @@ function Arrange({ run, update, start, forecast }: {
   const input = forecast ? forecast.produced - (previous?.produced ?? 0) : 0
   const { protections, synergies } = lineProtectionAndSynergies(run, batchPlan?.defect ?? null, batchPlan?.defectCount ?? 0)
   return <div className="side-content">
-    <p className="side-intro">{previous ? '首批已经入箱。补产使用新一批来料，可以重新排牌。' : '点选手牌或拖入工位。产线从左到右执行。'}</p>
+    <p className="side-intro">{previous ? '首批已经入箱。补产使用新一批来料，可以重新排牌。' : '点选手牌或拖入工位，系统会自动按流程顺排。'}
+      {run.line.length === 0 && <button type="button" className="quick-pick-button" onClick={() => update(recommendLine(run))}>推荐排线</button>}
+    </p>
     <ol className="queue" aria-label="工序从左到右执行">
       {Array.from({ length: MAX_LINE }, (_, index) => {
         const id = run.line[index]
@@ -425,6 +477,8 @@ export function App() {
   const [modal, setModal] = useState<ModalType | null>(null)
   const [seed, setSeed] = useState(() => new URLSearchParams(location.search).get('seed')?.slice(0, 32) ?? '')
   const [animation, setAnimation] = useState<number | null>(null)
+  const [cashDelta, setCashDelta] = useState<{ amount: number; key: number } | null>(null)
+  const [trackedCash, setTrackedCash] = useState<{ shiftKey: string; cash: number } | null>(null)
   const production = run?.phase === 'report' ? run.production : null
   const forecast = useMemo(() => run?.phase === 'plan' ? previewProduction(run) : null, [run])
   const running = production !== null && animation !== null
@@ -432,6 +486,20 @@ export function App() {
   const currentEvent = visibleEvents.at(-1)
 
   useEffect(() => { if (run) saveRun(run) }, [run])
+  useEffect(() => {
+    if (!run) { setTrackedCash(null); setCashDelta(null); return }
+    const shiftKey = run.seed
+    if (trackedCash && trackedCash.shiftKey === shiftKey && trackedCash.cash !== run.cash) {
+      const amount = run.cash - trackedCash.cash
+      setCashDelta({ amount, key: Date.now() })
+    }
+    setTrackedCash({ shiftKey, cash: run.cash })
+  }, [run?.seed, run?.cash])
+  useEffect(() => {
+    if (!cashDelta) return
+    const timer = window.setTimeout(() => setCashDelta(null), 950)
+    return () => window.clearTimeout(timer)
+  }, [cashDelta])
   useEffect(() => { saveOptions(options) }, [options])
   useEffect(() => {
     if (run?.result === 'won') setOptions(previous => run.cash > previous.best ? { ...previous, best: run.cash } : previous)
@@ -457,7 +525,7 @@ export function App() {
     }
     const timer = window.setTimeout(() => {
       setAnimation(animation >= production.events.length ? null : animation + 1)
-    }, animation === 0 ? 200 : 530)
+    }, animation === 0 ? 150 : 380)
     return () => window.clearTimeout(timer)
   }, [animation, production, options.sound])
 
@@ -472,7 +540,9 @@ export function App() {
   }, [run, options.sound])
 
   const toggleCard = useCallback((id: CardId) => {
-    if (run?.phase === 'plan') update(playCard(run, id))
+    if (run?.phase !== 'plan') return
+    const next = playCard(run, id)
+    update(run.line.includes(id) ? next : sortLineByFlow(next))
   }, [run, update])
 
   const runLine = useCallback(() => {
@@ -521,6 +591,8 @@ export function App() {
 
   function begin(nextSeed?: string) {
     const next = createRun(nextSeed)
+    setTrackedCash({ shiftKey: next.seed, cash: next.cash })
+    setCashDelta(null)
     setAnimation(null)
     setModal(null)
     setRun(next)
@@ -585,12 +657,13 @@ export function App() {
         <div className="game-status">
           <div className="game-title"><h1>第 {run.shift} 班</h1><span>{phaseNames[run.phase]}</span></div>
           <div className="status-metrics">
-            <Stat icon={<Coins size={19} />} label="可用现金" value={run.cash} />
+            <Stat icon={<Coins size={19} />} label="可用现金" value={<>{run.cash}{cashDelta && <em key={cashDelta.key} className={'cash-delta ' + (cashDelta.amount > 0 ? 'is-gain' : 'is-spend')}>{cashDelta.amount > 0 ? '+' + cashDelta.amount : cashDelta.amount}</em>}</>} />
             <Stat icon={<ClipboardCheck size={19} />} label="交满订单" value={completed + '/' + TOTAL_SHIFTS} />
             <Stat icon={<Boxes size={19} />} label="累计交付" value={shipped + '/' + SHIPPING_TARGET} />
             <Stat icon={<Flag size={19} />} label="结余目标" value={CASH_TARGET} />
           </div>
         </div>
+        <Shift1Coach run={run} forecastReady={Boolean(forecast)} running={running} />
         <div className="factory-table">
           <section className="workbench panel">
             <div className="panel-heading">
